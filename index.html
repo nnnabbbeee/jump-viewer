@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>ジャンプ＋ ビューア</title>
+<style>
+body{margin:0;font-family:-apple-system,sans-serif;background:#111;color:#eee}
+#list{padding:12px}
+#list a{display:block;padding:10px;background:#222;margin:6px 0;border-radius:8px;color:#eee;text-decoration:none}
+#reader{display:none;text-align:center}
+#page{max-width:100%;max-height:100vh;cursor:pointer}
+button{font-size:18px;padding:10px 16px;margin:6px;background:#333;color:#fff;border:1px solid #555;border-radius:8px}
+#info{padding:10px;font-size:14px;color:#aaa}
+</style></head><body>
+<div id="list"><h1>作品一覧</h1><div id="works"></div></div>
+<div id="reader">
+  <div id="info"></div>
+  <canvas id="page"></canvas>
+  <div><button id="prev">◀ 前</button><button id="home">一覧へ</button><button id="next">次 ▶</button></div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script>
+pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+let works=[], cur=null, pdfDoc=null, page=1;
+fetch('manifest.json').then(r=>r.json()).then(d=>{works=d; renderList();});
+function renderList(){
+  const el=document.getElementById('works');
+  el.innerHTML=works.map((w,i)=>`<a href="#" data-i="${i}">${i+1}. ${w.title}（${w.count}回・${w.status}）</a>`).join('');
+  el.querySelectorAll('a').forEach(a=>a.onclick=e=>{e.preventDefault(); openWork(+a.dataset.i);});
+}
+async function openWork(i){
+  cur=works[i];
+  document.getElementById('list').style.display='none';
+  document.getElementById('reader').style.display='block';
+  page=1;
+  const res=await fetch(cur.url);
+  const buf=await res.arrayBuffer();
+  pdfDoc=await pdfjsLib.getDocument({data:buf}).promise;
+  showPage();
+}
+async function showPage(){
+  document.getElementById('info').textContent=`${cur.title} — ${page} / ${pdfDoc.numPages}`;
+  const pg=await pdfDoc.getPage(page);
+  const vp=pg.getViewport({scale: Math.min(window.innerHeight/1000, 2)});
+  const cv=document.getElementById('page');
+  cv.width=vp.width; cv.height=vp.height;
+  await pg.render({canvasContext:cv.getContext('2d'), viewport:vp}).promise;
+}
+document.getElementById('next').onclick=()=>{if(page<pdfDoc.numPages){page++;showPage();}};
+document.getElementById('prev').onclick=()=>{if(page>1){page--;showPage();}};
+document.getElementById('home').onclick=()=>{document.getElementById('reader').style.display='none';document.getElementById('list').style.display='block';};
+document.getElementById('page').onclick=()=>{if(page<pdfDoc.numPages){page++;showPage();}};
+</script></body></html>
